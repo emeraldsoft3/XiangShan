@@ -145,6 +145,7 @@ class SQDataEntryBundle(implicit p: Parameters) extends MemBlockBundle {
 class SQCtrlEntryBundle(implicit p: Parameters) extends MemBlockBundle {
   val dataValid          = Bool()
   val addrValid          = Bool()
+  val unalignHeadAddrValid = Bool()
 
   val waitStoreS2        = Bool() //TODO: will be remove in the feature
   // vecInactive indicate storage a inactive vector element, it will not write to Sbuffer. written when vector split.
@@ -488,6 +489,10 @@ abstract class PhysicalStoreQueueBase(implicit p: Parameters) extends LSQModule 
             valid && entry.sqIdx.isBefore(s1LoadSqIdx) && entry.paddr(PAddrBits - 1, VWordOffset) === s1QueryPaddr
       }).asUInt.orR && s1Valid
 
+      val s1UnalignHeadPendingVec = VecInit(io.dataEntriesIn.zip(io.ctrlEntriesIn).zipWithIndex.map { case ((_, ctrlEntry), j) =>
+        s1Same16BMatchVec(j) && s1VaddrTagMatchVec(j) && ctrlEntry.unalignHeadAddrValid
+      }).asUInt
+
       // Byte overlap check in the store-relative 16B coordinate space.
       val s1OverlapMask  = VecInit(io.dataEntriesIn.zip(io.ctrlEntriesIn).zipWithIndex.map { case ((dataEntry, ctrlEntry), j) =>
         val loadInNext16B   = s1Next16BMatchVec(j)
@@ -513,6 +518,7 @@ abstract class PhysicalStoreQueueBase(implicit p: Parameters) extends LSQModule 
       val s1VaddrForward = s1CanForwardLow | s1CanForwardHigh
       val s1OverlapCandidateVec = (s1AgeMaskLow | s1AgeMaskHigh) &
         s1OverlapMask & addrValidVec.asUInt
+      val s1UnalignHeadPendingMatch = ((s1AgeMaskLow | s1AgeMaskHigh) & s1OverlapMask & s1UnalignHeadPendingVec).orR && s1Valid
 
       // find youngest entry, which is one-hot
       // Find youngest store (highest index = most recent)
@@ -576,6 +582,7 @@ abstract class PhysicalStoreQueueBase(implicit p: Parameters) extends LSQModule 
       val s2MultiMatch       = RegEnable(s1MultiMatch, s1Valid)
       val s2LoadPaddr        = RegEnable(s1QueryPaddr, s1Valid)
       val s2UnalignQueueMatch = RegEnable(s1UnalignQueueMatch, s1Valid)
+      val s2UnalignHeadPendingMatch = RegEnable(s1UnalignHeadPendingMatch, s1Valid)
       val s2LoadStart        = RegEnable(s1LoadStart, s1Valid)
       val s2LoadEnd          = RegEnable(s1LoadEnd, s1Valid)
       val s2LoadInNext16B    = RegEnable(s1SelectNext16BMatch, s1Valid)
@@ -681,7 +688,7 @@ abstract class PhysicalStoreQueueBase(implicit p: Parameters) extends LSQModule 
       s2Resp.bits.dataInvalid.bits  := s2DataInvalidSqIdx
       s2Resp.bits.addrInvalid.valid := Mux(s2LoadWaitStrict, s2StrictMdpWait, s2NeedPreciseMdpWait) // maby can't select a entry
       s2Resp.bits.addrInvalid.bits := Mux(s2LoadWaitStrict, s2WaitStrictSqIdx, s2WaitSqIdx)
-      s2Resp.bits.forwardInvalid   := !s2SafeForward || s2CboForwardFail || s2UnalignQueueMatch // do not support cross page forward.
+      s2Resp.bits.forwardInvalid   := !s2SafeForward || s2CboForwardFail || s2UnalignQueueMatch || s2UnalignHeadPendingMatch // do not support cross page forward or unalignHead in-flight blind spot.
       s2Resp.bits.matchInvalid     := s2PaddrNoMatch && s2SafeForward // if multi match, let load replay.
       s2Resp.valid                 := s2Valid
 
@@ -1755,6 +1762,9 @@ class PhysicalStoreQueue(implicit p: Parameters) extends PhysicalStoreQueueBase 
     val addrValidSet   = io.fromStoreUnit.storeAddrIn.zipWithIndex.map { case (port, j) =>
       port.bits.isLastRequest && !port.bits.tlbMiss && staValidSetVec(j)
     }.reduce(_ || _)
+    val unalignHeadAddrValidSet = io.fromStoreUnit.storeAddrIn.zipWithIndex.map { case (port, j) =>
+      !port.bits.isLastRequest && port.bits.cross16Byte && !port.bits.tlbMiss && staValidSetVec(j)
+    }.reduce(_ || _)
     val cross16ByteSet = io.fromStoreUnit.storeAddrIn.zipWithIndex.map { case (port, j) =>
       port.bits.isUnalign && port.bits.cross16Byte && staValidSetVec(j)
     }.reduce(_ || _)
@@ -1767,9 +1777,11 @@ class PhysicalStoreQueue(implicit p: Parameters) extends PhysicalStoreQueueBase 
     }.reduce(_ || _)
 
     when(staSetValid) {
-      ctrlEntries(i).addrValid    := addrValidSet // need hasException?
+      ctrlEntries(i).addrValid            := addrValidSet // need hasException?
+      ctrlEntries(i).unalignHeadAddrValid := unalignHeadAddrValidSet
     }.elsewhen(deqCancel || needCancel(i)) {
-      ctrlEntries(i).addrValid    := false.B
+      ctrlEntries(i).addrValid            := false.B
+      ctrlEntries(i).unalignHeadAddrValid := false.B
     }
 
     when(staSetValid) { // no need to clean when deq or cancel, because it will be set when set addrValid
