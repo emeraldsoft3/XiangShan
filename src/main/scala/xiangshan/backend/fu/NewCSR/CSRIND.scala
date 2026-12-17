@@ -17,6 +17,13 @@ trait CSRIND { self: NewCSR with HypervisorLevel =>
   val miselect = Module(new CSRModule("Miselect", new MISelectBundle) with HasISelectBundle {
     private val value = reg.ALL.asUInt
     inIMSICRange := Iselect.isInImsic(value)
+    // WARL legality must be checked on the full write value: slicing wdata to
+    // the field width first would let out-of-range writes alias to legal ones.
+    when (w.wen && w.wdata <= 0xFF.U) {
+      reg := w.wdata
+    }.otherwise {
+      reg := reg
+    }
   })
     .setAddr(CSRs.miselect)
 
@@ -53,6 +60,13 @@ trait CSRIND { self: NewCSR with HypervisorLevel =>
   val siselect = Module(new CSRModule("Siselect", new SISelectBundle) with HasISelectBundle {
     private val value = reg.ALL.asUInt
     inIMSICRange := Iselect.isInImsic(value)
+    // WARL legality must be checked on the full write value: slicing wdata to
+    // the field width first would let out-of-range writes alias to legal ones.
+    when (w.wen && w.wdata <= 0xFFF.U) {
+      reg := w.wdata
+    }.otherwise {
+      reg := reg
+    }
   })
     .setAddr(CSRs.siselect)
 
@@ -116,6 +130,13 @@ trait CSRIND { self: NewCSR with HypervisorLevel =>
   val vsiselect = Module(new CSRModule("VSiselect", new VSISelectBundle) with HasISelectBundle {
     private val value = reg.ALL.asUInt
     inIMSICRange := Iselect.isInImsic(value)
+    // WARL legality must be checked on the full write value: slicing wdata to
+    // the field width first would let out-of-range writes alias to legal ones.
+    when (w.wen && w.wdata <= 0xFFF.U) {
+      reg := w.wdata
+    }.otherwise {
+      reg := reg
+    }
   })
     .setAddr(CSRs.vsiselect)
 
