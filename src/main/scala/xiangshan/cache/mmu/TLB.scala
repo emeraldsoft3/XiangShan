@@ -626,7 +626,13 @@ class TLB(Width: Int, nRespDups: Int = 1, Block: Seq[Boolean], q: TLBParameters)
       (csr.hgatp.mode === 0.U) -> onlyStage1
     ))
     val miss_req_s2xlate_reg = RegEnable(miss_req_s2xlate, io.ptw.req(idx).fire)
-    val hit = io.ptw.resp.bits.hit(miss_req_vpn, csr.satp.asid, csr.vsatp.asid, csr.hgatp.vmid, allType = true, ignoreAsid = false) && io.ptw.resp.valid && miss_req_s2xlate_reg === io.ptw.resp.bits.s2xlate
+    // On the cycle the PTW request fires, miss_req_s2xlate_reg still holds the
+    // previous request's s2xlate. A PTW response arriving in that same cycle
+    // must be matched against the s2xlate being sent now, otherwise a valid
+    // response is rejected after miss_req_v has already cleared and the
+    // blocking port deadlocks with miss_v stuck at true.
+    val miss_req_s2xlate_eff = Mux(io.ptw.req(idx).fire, miss_req_s2xlate, miss_req_s2xlate_reg)
+    val hit = io.ptw.resp.bits.hit(miss_req_vpn, csr.satp.asid, csr.vsatp.asid, csr.hgatp.vmid, allType = true, ignoreAsid = false) && io.ptw.resp.valid && miss_req_s2xlate_eff === io.ptw.resp.bits.s2xlate
 
     val new_coming_valid = WireInit(false.B)
     new_coming_valid := req_in(idx).fire && !req_in(idx).bits.kill && !flush_pipe(idx)
