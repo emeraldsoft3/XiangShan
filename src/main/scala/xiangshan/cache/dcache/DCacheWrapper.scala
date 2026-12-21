@@ -1552,6 +1552,7 @@ class DCacheImp(outer: DCache) extends LazyModuleImp(outer) with HasDCacheParame
   bus.e <> missQueue.io.mem_finish
   missQueue.io.evict_set := mainPipe.io.evict_set
   missQueue.io.btot_ways_for_set <> mainPipe.io.btot_ways_for_set
+  missQueue.io.btot_count_for_set <> mainPipe.io.btot_count_for_set
   missQueue.io.replace <> mainPipe.io.replace
   missQueue.io.probe.req.valid := bus.b.valid
   missQueue.io.probe.req.bits.addr := bus.b.bits.address

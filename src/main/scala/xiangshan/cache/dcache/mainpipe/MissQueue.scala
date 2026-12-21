@@ -1021,6 +1021,7 @@ class MissQueue(edge: TLEdgeOut, reqNum: Int)(implicit p: Parameters) extends DC
     // block all way for set to BtoT
     val evict_set = Input(UInt())
     val btot_ways_for_set = Output(UInt(nWays.W))
+    val btot_count_for_set = Output(UInt((log2Up(cfg.nMissEntries) + 1).W))
 
     // occupy set check
     val occupy_set = Input(Vec(LoadPipelineWidth, UInt()))
@@ -1271,16 +1272,17 @@ class MissQueue(edge: TLEdgeOut, reqNum: Int)(implicit p: Parameters) extends DC
   io.btot_ways_for_set := btot_evict_set_hit.zip(btot_occupy_ways).map {
     case (hit, way) => Fill(nWays, hit) & way
   }.reduce(_|_)
+  // Count entries, not mask bits: after Probe(toN) invalidates a BtoT entry's
+  // way and another line refills it, two BtoT entries can share one occupy_way
+  // bit, so PopCount of the ORed mask undercounts in-flight BtoT entries.
+  io.btot_count_for_set := PopCount(btot_evict_set_hit)
 
   // LoadPipe occupy check
   for (i <- 0 until LoadPipelineWidth) {
     val occupy_set_hits = entries.map(
       e => e.io.req_isBtoT && e.io.req_vaddr.valid && addr_to_dcache_set(e.io.req_vaddr.bits) === io.occupy_set(i)
     ) ++ Seq(miss_req_pipe_reg.evict_set_match(io.occupy_set(i)))
-    val occupy_ways = occupy_set_hits.zip(btot_occupy_ways).map {
-      case (hit, way) => Fill(nWays, hit) & way
-    }.reduce(_|_)
-    io.occupy_fail(i) := PopCount(occupy_ways) > (nWays-2).U
+    io.occupy_fail(i) := PopCount(occupy_set_hits) > (nWays-2).U
   }
 
   io.full := ~Cat(entries.map(_.io.primary_ready)).andR

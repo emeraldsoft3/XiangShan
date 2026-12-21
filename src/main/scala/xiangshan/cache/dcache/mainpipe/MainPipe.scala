@@ -181,6 +181,7 @@ class MainPipe(implicit p: Parameters) extends DCacheModule with HasPerfEvents w
 
     val evict_set = Output(UInt())
     val btot_ways_for_set = Input(UInt(nWays.W))
+    val btot_count_for_set = Input(UInt((log2Up(cfg.nMissEntries) + 1).W))
 
     // writeback addr to be replaced
     val replace = new MissQueueBlockIO
@@ -463,7 +464,7 @@ class MainPipe(implicit p: Parameters) extends DCacheModule with HasPerfEvents w
 
   // Grow permission fail
   // Only in case BtoT will both cache and missqueue be occupied
-  val s2_has_more_then_3_ways_BtoT = PopCount(io.btot_ways_for_set) > (nWays-2).U
+  val s2_has_more_then_3_ways_BtoT = io.btot_count_for_set > (nWays-2).U
   val s2_grow_perm_fail = s2_has_more_then_3_ways_BtoT && s2_grow_perm
   XSError(s2_valid && s2_grow_perm && io.btot_ways_for_set.andR,
     "BtoT grow permission, but all ways are BtoT\n"
