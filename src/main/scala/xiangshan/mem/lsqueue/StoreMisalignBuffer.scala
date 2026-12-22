@@ -527,6 +527,7 @@ class StoreMisalignBuffer(implicit p: Parameters) extends XSModule
       splitStoreReqs(0) := lowAddrStore
       splitStoreReqs(1) := highAddrStore
     }
+    exceptionVec := 0.U.asTypeOf(exceptionVec.cloneType)
   }
 
   io.splitStoreReq.valid := req_valid && (bufferState === s_req)
