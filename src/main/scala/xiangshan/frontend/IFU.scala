@@ -1074,7 +1074,11 @@ class NewIFU(implicit p: Parameters) extends XSModule
     io.toIbuffer.bits.crossPageIPFFix(0) := mmio_has_resend && ExceptionType.hasException(mmio_exception)
     io.toIbuffer.bits.illegalInstr(0)    := mmioRVCExpander.io.ill
 
-    io.toIbuffer.bits.enqEnable := f3_mmio_range.asUInt
+    // When f3_lastHalf is valid, slot 0 holds the high half of the previous
+    // block's last instruction, so valid(0) is 0 and nothing may be enqueued:
+    // enqEnable must stay a subset of valid, otherwise IBuffer advances its
+    // enqueue pointer over an unwritten (stale) entry.
+    io.toIbuffer.bits.enqEnable := f3_mmio_range.asUInt & io.toIbuffer.bits.valid
 
     mmioFlushWb.bits.pd(0).valid  := true.B
     mmioFlushWb.bits.pd(0).isRVC  := mmio_is_RVC
