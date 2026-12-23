@@ -294,6 +294,8 @@ class TinfoBundle extends CSRBundle{
     .withDescription("Trigger-information format version field. XiangShan reports version 1, matching the ratified Debug Spec 1.0 trigger encoding.")
   val MCONTROL6EN = RO(6).withReset(1.U)
     .withDescription("Indicates that the mcontrol6 trigger format is supported.")
+  val DISABLEDEN  = RO(15).withReset(1.U)
+    .withDescription("Indicates that the disabled trigger format is supported.")
 }
 
 object TriggerVer extends CSREnum with ROApply {
