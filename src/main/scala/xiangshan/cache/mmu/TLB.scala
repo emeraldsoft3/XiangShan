@@ -374,7 +374,12 @@ class TLB(Width: Int, nRespDups: Int = 1, Block: Seq[Boolean], q: TLBParameters)
       resp_gpa_refill := true.B
     }
 
-    when (req_out_v(i) && hasGpf(i) && resp_gpa_refill && need_gpa_req_match){
+    // Clear need_gpa once a matching request is served after the GPA
+    // response, even if it no longer faults: a same-cycle PTW bypass hit
+    // can complete it with the updated G-stage permissions (hasGpf = 0),
+    // and requiring hasGpf here would leave need_gpa stuck, dropping all
+    // later refills. resp_gpa_* stays latched for the gpaddr response.
+    when (req_out_v(i) && resp_gpa_refill && need_gpa_req_match) {
       need_gpa := false.B
       need_gpa_state_clear_vec(i) := true.B
     }
