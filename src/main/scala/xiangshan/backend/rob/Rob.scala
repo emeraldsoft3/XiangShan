@@ -610,8 +610,10 @@ class RobImp(override val wrapper: Rob)(implicit p: Parameters, params: BackendP
   out.exception.bits.isForVSnonLeafPTE := out.readGPAMemData.isForVSnonLeafPTE
   out.exception.bits.isFormer := RegEnable(excpIsFormer, excpHappen)
   out.exception.bits.exceptionVec extendFrom RegEnable(excpState.bits.excpVec, excpHappen)
-  out.exception.bits.satpFlushFirstFetchFault := RegEnable(excpState.bits.satpFlushFirstFetchFault && deqHasExcp, excpHappen)
-  out.exception.bits.isFetchMalAddr := RegEnable(excpState.bits.isFetchMalAddr && deqHasExcp, excpHappen)
+  // An interrupt does not wait for commitHeadAllWritebackedReg, so these flags must not depend on it.
+  val headHasExcp = deqNeedFlushAndHitExcpGenState && excpGenStateIsExcp
+  out.exception.bits.satpFlushFirstFetchFault := RegEnable(excpState.bits.satpFlushFirstFetchFault && headHasExcp, excpHappen)
+  out.exception.bits.isFetchMalAddr := RegEnable(excpState.bits.isFetchMalAddr && headHasExcp, excpHappen)
   out.exception.bits.crossPageIPFFix := RegEnable(excpState.bits.crossPageIPFFix, excpHappen)
   out.exception.bits.interruptState := RegEnable(trapInterrupt, excpHappen)
   out.exception.bits.isHls := RegEnable(excpUopInfo.isHls, excpHappen)
