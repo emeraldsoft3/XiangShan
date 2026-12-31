@@ -790,7 +790,9 @@ class Sbuffer(
   // ---------------------------------------------------------------------------
 
   // TODO: use EnsbufferWidth
-  val shouldWaitWriteFinish = GatedValidRegNext(VecInit((0 until EnsbufferWidth).map{i =>
+  // Only a merge into the entry in its s0 fire cycle needs the s1 delay;
+  // merges into a non-evicting candidate must not block the s1 entry.
+  val shouldWaitWriteFinish = GatedValidRegNext(sbuffer_out_s0_fire && VecInit((0 until EnsbufferWidth).map{i =>
     (writeReq(i).bits.wvec.asUInt & UIntToOH(sbuffer_out_s0_evictionIdx).asUInt).orR &&
     writeReq(i).valid
   }).asUInt.orR)
